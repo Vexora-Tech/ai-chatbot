@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="AI Chatbot project banner">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#050816"/><stop offset="0.58" stop-color="#111827"/><stop offset="1" stop-color="#172554"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1080" cy="60" r="230" fill="#38bdf8" opacity="0.18"/>
+  <circle cx="80" cy="590" r="190" fill="#a78bfa" opacity="0.15"/>
+  <rect x="76" y="76" width="92" height="7" rx="3.5" fill="url(#accent)"/>
+  <text x="76" y="176" font-family="Inter, Arial, sans-serif" font-size="72" font-weight="850" fill="#f8fafc">AI Chatbot</text>
+  <text x="78" y="232" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">Conversational AI with saved history,</text>
+  <text x="78" y="274" font-family="Inter, Arial, sans-serif" font-size="30" fill="#cbd5e1">Markdown answers and dark mode.</text>
+  <g font-family="Inter, Arial, sans-serif" font-size="20" font-weight="650"><rect x="76" y="330" width="104" height="44" rx="22" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55"/><text x="100" y="359" fill="#e2e8f0">React</text><rect x="194" y="330" width="116" height="44" rx="22" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55"/><text x="218" y="359" fill="#e2e8f0">Tailwind</text><rect x="324" y="330" width="138" height="44" rx="22" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55"/><text x="348" y="359" fill="#e2e8f0">OpenRouter</text><rect x="476" y="330" width="171" height="44" rx="22" fill="#0f172a" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.55"/><text x="500" y="359" fill="#e2e8f0">Local Storage</text></g>
+  <g font-family="JetBrains Mono, Consolas, monospace"><rect x="76" y="430" width="1048" height="128" rx="24" fill="#020617" fill-opacity="0.78" stroke="#38bdf8" stroke-opacity="0.32"/><circle cx="112" cy="466" r="8" fill="#f87171"/><circle cx="142" cy="466" r="8" fill="#fbbf24"/><circle cx="172" cy="466" r="8" fill="#34d399"/><text x="112" y="522" font-size="25" fill="#38bdf8">chat(question)</text><text x="364" y="522" font-size="25" fill="#e2e8f0">→ answer • history • saved chats</text></g>
+  <text x="76" y="600" font-family="Inter, Arial, sans-serif" font-size="21" fill="#94a3b8">Built by Vansh Kumar  •  @Vexora-Tech</text>
+</svg>

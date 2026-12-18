@@ -5,6 +5,105 @@ import {
   vs,
 } from "react-syntax-highlighter/dist/esm/styles/prism";
 
+/* A single fenced code block: language label, copy button and
+   syntax-highlighted code. */
+function CodeBlock({ language, code, darkMode }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard unavailable — leave the button as-is */
+    }
+  };
+
+  return (
+    <div
+      className={`my-4 overflow-hidden rounded-xl border ${
+        darkMode ? "border-white/[0.08]" : "border-zinc-200"
+      }`}
+    >
+      <div
+        className={`flex items-center justify-between px-4 py-2 text-xs ${
+          darkMode
+            ? "border-b border-white/[0.06] bg-white/[0.04] text-zinc-400"
+            : "border-b border-zinc-200 bg-zinc-50 text-zinc-500"
+        }`}
+      >
+        <span className="font-mono font-semibold uppercase tracking-wider">
+          {language}
+        </span>
+        <button
+          onClick={copy}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            darkMode
+              ? "hover:bg-white/10 hover:text-zinc-100"
+              : "hover:bg-zinc-200/70 hover:text-zinc-900"
+          }`}
+          aria-label="Copy code"
+        >
+          {copied ? (
+            <>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="text-emerald-500"
+                aria-hidden
+              >
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              Copied
+            </>
+          ) : (
+            <>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              Copy
+            </>
+          )}
+        </button>
+      </div>
+      <SyntaxHighlighter
+        language={language}
+        style={darkMode ? vscDarkPlus : vs}
+        customStyle={{
+          margin: 0,
+          padding: "1rem 1.125rem",
+          fontSize: "0.84375rem",
+          lineHeight: "1.65",
+          background: darkMode ? "#17171b" : "#fbfaf8",
+        }}
+        showLineNumbers={code.split("\n").length > 3}
+      >
+        {code}
+      </SyntaxHighlighter>
+    </div>
+  );
+}
+
 export default function Answer({ response, err, darkMode = false }) {
   // ============ STATE MANAGEMENT ============
   const [displayedText, setDisplayedText] = useState("");
@@ -25,18 +124,58 @@ export default function Answer({ response, err, darkMode = false }) {
     setIsStreaming(true);
 
     let currentIndex = 0;
+    // Reveal the answer over ~80 ticks regardless of length, so long
+    // answers (especially ones with code blocks, which re-highlight on
+    // every render) finish streaming promptly with a typewriter feel.
+    const step = Math.max(3, Math.ceil(fullText.length / 80));
     const streamInterval = setInterval(() => {
       if (currentIndex < fullText.length) {
-        setDisplayedText(fullText.slice(0, currentIndex + 1));
-        currentIndex++;
+        currentIndex = Math.min(currentIndex + step, fullText.length);
+        setDisplayedText(fullText.slice(0, currentIndex));
       } else {
         setIsStreaming(false);
         clearInterval(streamInterval);
       }
-    }, 5);
+    }, 15);
 
     return () => clearInterval(streamInterval);
   }, [response]);
+
+  const bodyText = darkMode ? "text-zinc-200" : "text-zinc-700";
+
+  /* Render inline Markdown within a line: **bold** and `code`. */
+  const renderInline = (text, keyPrefix) => {
+    const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        return (
+          <strong
+            key={`${keyPrefix}-${idx}`}
+            className={`font-semibold ${
+              darkMode ? "text-white" : "text-zinc-900"
+            }`}
+          >
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+        return (
+          <code
+            key={`${keyPrefix}-${idx}`}
+            className={`rounded-md px-1.5 py-0.5 font-mono text-[0.85em] ${
+              darkMode
+                ? "bg-white/[0.08] text-fuchsia-300"
+                : "bg-violet-50 text-violet-700"
+            }`}
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <span key={`${keyPrefix}-${idx}`}>{part}</span>;
+    });
+  };
 
   // ============ FUNCTION: formatText() - Parse markdown and code blocks ============
   const formatText = (text) => {
@@ -46,211 +185,102 @@ export default function Answer({ response, err, darkMode = false }) {
 
     while (i < lines.length) {
       const line = lines[i];
+      const trimmed = line.trim();
 
       // ========== DETECT CODE BLOCKS (```language) ==========
-      if (line.trim().startsWith("```")) {
-        const language = line.trim().slice(3).trim() || "text";
-        let codeLines = [];
+      if (trimmed.startsWith("```")) {
+        const language = trimmed.slice(3).trim() || "text";
+        const codeLines = [];
         i++;
 
-        // Collect all lines until closing ```
         while (i < lines.length && !lines[i].trim().startsWith("```")) {
           codeLines.push(lines[i]);
           i++;
         }
 
-        const code = codeLines.join("\n");
-
         elements.push(
-          <div key={`code-${i}`} className="my-4 rounded-lg overflow-hidden">
-            {/* CODE HEADER with language and copy button */}
-            <div
-              className={`flex items-center justify-between px-4 py-2 text-xs ${
-                darkMode
-                  ? "bg-zinc-800 text-gray-300 border-b border-zinc-700"
-                  : "bg-gray-100 text-gray-700 border-b border-gray-200"
-              }`}
-            >
-              <span className="font-mono font-semibold uppercase">
-                {language}
-              </span>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(code);
-                }}
-                className={`px-3 py-1 rounded transition-colors font-medium ${
-                  darkMode
-                    ? "hover:bg-zinc-700 text-gray-400 hover:text-gray-200"
-                    : "hover:bg-gray-200 text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                Copy
-              </button>
-            </div>
-            {/* SYNTAX HIGHLIGHTED CODE */}
-            <SyntaxHighlighter
-              language={language}
-              style={darkMode ? vscDarkPlus : vs}
-              customStyle={{
-                margin: 0,
-                padding: "1rem",
-                fontSize: "0.875rem",
-                lineHeight: "1.5",
-                background: darkMode ? "#1e1e1e" : "#f8f8f8",
-              }}
-              showLineNumbers={code.split("\n").length > 3}
-            >
-              {code}
-            </SyntaxHighlighter>
+          <CodeBlock
+            key={`code-${i}`}
+            language={language}
+            code={codeLines.join("\n")}
+            darkMode={darkMode}
+          />
+        );
+        i++;
+        continue;
+      }
+
+      // ========== HEADINGS (#, ##, ### or a standalone **bold** line) ==========
+      const headingMatch = trimmed.match(/^(#{1,3})\s+(.*)$/);
+      const boldHeading =
+        /^\*\*[^*]+\*\*$/.test(trimmed) && trimmed.length > 4;
+      if (headingMatch || boldHeading) {
+        const headingText = headingMatch
+          ? headingMatch[2]
+          : trimmed.replace(/^\*\*|\*\*$/g, "");
+        const level = headingMatch ? headingMatch[1].length : 2;
+        const HeadingTag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
+        elements.push(
+          <HeadingTag
+            key={`heading-${i}`}
+            className={`mb-2.5 mt-6 font-bold tracking-tight first:mt-0 ${
+              level === 1 ? "text-xl" : "text-[17px]"
+            } ${darkMode ? "text-white" : "text-zinc-900"}`}
+          >
+            {renderInline(headingText, `heading-${i}`)}
+          </HeadingTag>
+        );
+        i++;
+        continue;
+      }
+
+      // ========== BULLET POINTS (- or *) ==========
+      if (/^[-*]\s+/.test(trimmed)) {
+        const bulletText = trimmed.replace(/^[-*]\s+/, "");
+        elements.push(
+          <div key={`bullet-${i}`} className="mb-1.5 flex gap-2.5 pl-1">
+            <span
+              aria-hidden
+              className="mt-[0.62em] h-1.5 w-1.5 shrink-0 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500"
+            />
+            <p className={`leading-relaxed ${bodyText}`}>
+              {renderInline(bulletText, `bullet-${i}`)}
+            </p>
           </div>
         );
         i++;
         continue;
       }
 
-      // ========== DETECT INLINE CODE (`code`) ==========
-      if (line.includes("`") && !line.trim().startsWith("```")) {
-        const parts = line.split(/(`[^`]+`)/g);
+      // ========== NUMBERED LISTS (1. 2. etc.) ==========
+      const numberMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+      if (numberMatch) {
         elements.push(
-          <p
-            key={`line-${i}`}
-            className={`leading-relaxed mb-2 ${
-              darkMode ? "text-gray-100" : "text-gray-700"
-            }`}
-          >
-            {parts.map((part, idx) => {
-              if (part.startsWith("`") && part.endsWith("`")) {
-                const code = part.slice(1, -1);
-                return (
-                  <code
-                    key={idx}
-                    className={`px-1.5 py-0.5 rounded text-sm font-mono ${
-                      darkMode
-                        ? "bg-zinc-800 text-pink-300 border border-zinc-700"
-                        : "bg-gray-100 text-pink-600 border border-gray-200"
-                    }`}
-                  >
-                    {code}
-                  </code>
-                );
-              }
-              return <span key={idx}>{part}</span>;
-            })}
-          </p>
-        );
-        i++;
-        continue;
-      }
-
-      // ========== DETECT MAIN HEADINGS (**text**) ==========
-      if (/^\*\*.*\*\*$/.test(line.trim())) {
-        const headingText = line.trim().replace(/^\*\*|\*\*$/g, "");
-        elements.push(
-          <h2
-            key={`heading-${i}`}
-            className={`text-2xl font-semibold mt-6 mb-3 first:mt-0 ${
-              darkMode ? "text-white" : "text-gray-900"
-            }`}
-          >
-            {headingText}
-          </h2>
-        );
-        i++;
-        continue;
-      }
-
-      // ========== DETECT SUBHEADINGS (**text*) ==========
-      if (/^\*\*.*\*$/.test(line.trim())) {
-        const subheadingText = line.trim().replace(/^\*\*|\*$/g, "");
-        elements.push(
-          <h3
-            key={`subheading-${i}`}
-            className={`text-xl font-semibold mt-4 mb-2 ${
-              darkMode ? "text-gray-200" : "text-gray-800"
-            }`}
-          >
-            {subheadingText}
-          </h3>
-        );
-        i++;
-        continue;
-      }
-
-      // ========== DETECT BOLD TEXT WITHIN PARAGRAPHS ==========
-      if (line.includes("**") && !line.trim().startsWith("**")) {
-        const parts = line.split(/(\*\*[^*]+\*\*)/g);
-        elements.push(
-          <p
-            key={`bold-${i}`}
-            className={`leading-relaxed mb-2 ${
-              darkMode ? "text-gray-100" : "text-gray-700"
-            }`}
-          >
-            {parts.map((part, idx) => {
-              if (part.startsWith("**") && part.endsWith("**")) {
-                return (
-                  <strong key={idx} className="font-semibold">
-                    {part.slice(2, -2)}
-                  </strong>
-                );
-              }
-              return <span key={idx}>{part}</span>;
-            })}
-          </p>
-        );
-        i++;
-        continue;
-      }
-
-      // ========== DETECT BULLET POINTS (- or *) ==========
-      if (line.trim().match(/^[-*]\s+/)) {
-        const bulletText = line.trim().replace(/^[-*]\s+/, "");
-        elements.push(
-          <li
-            key={`bullet-${i}`}
-            className={`ml-6 mb-1 list-disc ${
-              darkMode ? "text-gray-100" : "text-gray-700"
-            }`}
-          >
-            {bulletText}
-          </li>
-        );
-        i++;
-        continue;
-      }
-
-      // ========== DETECT NUMBERED LISTS (1. 2. etc.) ==========
-      if (line.trim().match(/^\d+\.\s+/)) {
-        const listText = line.trim().replace(/^\d+\.\s+/, "");
-        elements.push(
-          <li
-            key={`number-${i}`}
-            className={`ml-6 mb-1 list-decimal ${
-              darkMode ? "text-gray-100" : "text-gray-700"
-            }`}
-          >
-            {listText}
-          </li>
+          <div key={`number-${i}`} className="mb-1.5 flex gap-2.5 pl-1">
+            <span
+              aria-hidden
+              className={`shrink-0 font-semibold tabular-nums ${
+                darkMode ? "text-violet-300" : "text-violet-600"
+              }`}
+            >
+              {numberMatch[1]}.
+            </span>
+            <p className={`leading-relaxed ${bodyText}`}>
+              {renderInline(numberMatch[2], `number-${i}`)}
+            </p>
+          </div>
         );
         i++;
         continue;
       }
 
       // ========== REGULAR TEXT ==========
-      if (line.trim()) {
+      if (trimmed) {
         elements.push(
-          <p
-            key={`text-${i}`}
-            className={`leading-relaxed mb-2 ${
-              darkMode ? "text-gray-100" : "text-gray-700"
-            }`}
-          >
-            {line}
+          <p key={`text-${i}`} className={`mb-3 leading-[1.75] ${bodyText}`}>
+            {renderInline(line, `text-${i}`)}
           </p>
         );
-      } else {
-        // Empty line for spacing
-        elements.push(<div key={`space-${i}`} className="h-2" />);
       }
 
       i++;
@@ -265,57 +295,49 @@ export default function Answer({ response, err, darkMode = false }) {
   // ============ RENDER: ERROR MESSAGE ============
   if (err) {
     return (
-      <div className="max-w-3xl mx-auto my-4">
-        <div
-          className={`border p-4 rounded-lg ${
-            darkMode
-              ? "border-red-500/50 bg-red-950/20"
-              : "border-red-200 bg-red-50"
-          }`}
+      <div
+        className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm leading-relaxed ${
+          darkMode
+            ? "border-red-500/30 bg-red-500/10 text-red-300"
+            : "border-red-200 bg-red-50 text-red-700"
+        }`}
+        role="alert"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="mt-0.5 shrink-0"
+          aria-hidden
         >
-          <div className="flex items-start gap-2">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className={darkMode ? "text-red-400" : "text-red-600"}
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <p className={darkMode ? "text-red-400" : "text-red-600"}>{err}</p>
-          </div>
-        </div>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        <p>{err}</p>
       </div>
     );
   }
 
   // ============ RENDER: AI RESPONSE WITH STREAMING ANIMATION ============
   return (
-    <div
-      className={`max-w-3xl mx-auto my-4 pb-6 rounded-2xl ${
-        darkMode ? "" : "bg-white shadow-sm border border-gray-100"
-      }`}
-    >
-      <div className="p-6">
-        <div className="prose prose-invert max-w-none">
-          {formatText(displayedText)}
+    <div className="text-[15px]">
+      {formatText(displayedText)}
 
-          {/* CURSOR ANIMATION - Shows while streaming */}
-          {isStreaming && (
-            <span
-              className={`inline-block w-2 h-5 ml-1 animate-pulse ${
-                darkMode ? "bg-gray-100" : "bg-gray-900"
-              }`}
-            />
-          )}
-        </div>
-      </div>
+      {/* CURSOR ANIMATION - Shows while streaming */}
+      {isStreaming && (
+        <span
+          aria-hidden
+          className={`ml-1 inline-block h-4 w-[7px] animate-pulse rounded-[2px] align-text-bottom ${
+            darkMode ? "bg-zinc-200" : "bg-zinc-800"
+          }`}
+        />
+      )}
     </div>
   );
 }
